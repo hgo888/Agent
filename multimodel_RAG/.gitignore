@@ -56,3 +56,7 @@ pure_ocr/pdf_path/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 前端构建产物随仓库分发（FastAPI 直接托管，用户机器可能没有 Node）
+!web/dist/
+!web/dist/**

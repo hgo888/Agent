@@ -15,7 +15,12 @@
 | `multi_model_agent` | Faiss 向量库（363 条，图文混排） | 港澳台旅游 | 10~20 秒 |
 | `graphrag_agent` | 知识图谱 + 社区报告 | 需要跨章节归纳的问题 | 60~90 秒 |
 
-入口：`System_Agent.py`，命令行交互（无网页界面）。
+入口有两个，走的是同一套路由逻辑（`system_core.py`）：
+
+| 入口 | 形态 | 启动方式 |
+|---|---|---|
+| `System_Agent.py` | 终端问答 | 双击 `run.bat` |
+| `server.py` + `web/` | 网页聊天界面（Vue 3 + FastAPI） | 双击 `start_web.bat` |
 
 ---
 
@@ -51,6 +56,31 @@ QWEN_API_KEY=sk-xxxxxxxx
 ---
 
 ## 4. 日常启动
+
+### 4.1 网页界面（推荐）
+
+**双击 `start_web.bat`**，会自动开浏览器到 `http://127.0.0.1:8000`。
+
+界面里能看到：本次路由命中了哪个智能体（彩色徽章）、检索引擎、耗时、知识库规模、DeepSeek 余额。首次打开约 40~90 秒是在加载知识库，页面顶部状态点变绿即可提问。
+
+命令行等价写法：
+
+```cmd
+cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战】资料\multimodel_RAG"
+.venv312\Scripts\python.exe -m uvicorn server:app --host 127.0.0.1 --port 8000
+```
+
+前端改了代码要重新构建一次：
+
+```cmd
+cd web
+npm install
+npm run build
+```
+
+> 前端是 Vue 3 + Vite，构建产物在 `web/dist/`，由 FastAPI 直接托管，不需要另开服务、也没有跨域问题。
+
+### 4.2 终端界面
 
 **双击 `run.bat`** 即可。或命令行：
 
@@ -119,6 +149,9 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 | `python: can't open file` / 中文乱码 | 在错误的目录执行 | 先 `cd /d` 到项目根 |
 | 启动卡住不再前进（停在 `xxx Agent构建完成`） | 有模块在 import 阶段调用了 `plt.show()` 或大模型（网络不通就永久等） | 已全部修复；`selfcheck.py` 有一项专门检查这个 |
 | 启动后停在提示符不动 | 在等 `input()`，正常 | 直接输入问题回车 |
+| 网页打开显示 `前端尚未构建` | `web/dist` 不存在 | `cd web && npm install && npm run build` |
+| 网页一直停在「正在加载知识库」 | 后端起来了但核心加载失败 | 看命令行窗口的 `[server] 加载失败:` 与 traceback |
+| `[Errno 10048]` 端口占用 | 已有一个 uvicorn 在跑 | 关掉旧窗口，或改 `--port 8001` |
 
 ---
 
@@ -126,8 +159,15 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 
 ```
 multimodel_RAG/
-├─ System_Agent.py            入口（终端交互）
-├─ run.bat                    日常启动
+├─ System_Agent.py            终端入口
+├─ run.bat                    终端启动
+├─ server.py                  Web 后端（FastAPI + SSE）
+├─ system_core.py             路由与三个智能体的编排（两个入口共用）
+├─ start_web.bat              网页界面启动
+├─ web/                       Vue 3 前端源码
+│  ├─ src/App.vue             主界面
+│  ├─ src/components/         消息气泡、侧栏
+│  └─ dist/                   构建产物（FastAPI 托管这个目录）
 ├─ bootstrap.bat              环境重建（纯 ASCII，勿加中文）
 ├─ requirements.lock.txt      实际跑通的 183 个精确版本 ← 重建用这个
 ├─ requirements.txt           课程原始清单（含装不上的 olmocr[gpu] 等，仅存档）
@@ -149,7 +189,8 @@ multimodel_RAG/
 
 ## 9. 已知限制
 
-1. **无网页界面** —— 纯命令行。要界面可以另加 Gradio。
-2. **成本** —— GraphRAG 一问几十次模型调用，约 ¥0.5~1；另两路每次几分钱。余额低于 ¥5 时 selfcheck 会告警。
-3. **补丁在 site-packages** —— 重装/升级 graphrag 后必须重打（`patches/apply_patches.py`）。
-4. **索引已固化** —— 换了 `input/` 里的语料要重建：`graphrag index --root GraphRAG/tourist_graphrag`，约 30 分钟 / ¥6.7。
+1. **网页界面不持久化** —— 会话记忆存在服务端内存，刷新页面或重启服务即清空；单用户串行处理（同时提问会排队）。
+2. **不是逐字流式** —— 三个智能体内部用的是 `ainvoke`，拿不到 token 流。界面上的进度是真实的阶段事件（路由 → 检索引擎），答案到达后在浏览器端做打字动画。
+3. **成本** —— GraphRAG 一问几十次模型调用，约 ¥0.5~1；另两路每次几分钱。余额低于 ¥5 时 selfcheck 会告警。
+4. **补丁在 site-packages** —— 重装/升级 graphrag 后必须重打（`patches/apply_patches.py`）。
+5. **索引已固化** —— 换了 `input/` 里的语料要重建：`graphrag index --root GraphRAG/tourist_graphrag`，约 30 分钟 / ¥6.7。
