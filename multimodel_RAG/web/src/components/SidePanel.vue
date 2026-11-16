@@ -5,7 +5,6 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   health: { type: Object, default: () => ({}) },
   meta: { type: Object, default: () => ({}) },
-  balance: { type: Object, default: () => ({}) },
   presets: { type: Array, default: () => [] },
   busy: { type: Boolean, default: false }
 })
@@ -16,20 +15,6 @@ const idx = computed(() => props.meta.index || {})
 const ready = computed(() => props.health.status === 'ready')
 
 const fmt = (n) => (n === undefined || n === null ? '—' : Number(n).toLocaleString('zh-CN'))
-
-const balanceText = computed(() => {
-  const b = props.balance || {}
-  if (b.ok === false) return '不可用'
-  if (b.total === undefined) return '查询中…'
-  return `¥ ${b.total}`
-})
-
-const statusText = computed(() => {
-  const s = props.health.status
-  if (s === 'ready') return props.health.seconds ? `就绪 · 加载 ${props.health.seconds}s` : '就绪'
-  if (s === 'error') return '加载失败'
-  return '正在加载知识库…'
-})
 </script>
 
 <template>
@@ -87,14 +72,6 @@ const statusText = computed(() => {
         <div class="kv"><span>多模态向量库</span><span>{{ fmt(idx.faiss_multimodal) }} 条</span></div>
         <div class="kv"><span>图社区</span><span>{{ fmt(idx.communities) }}</span></div>
       </div>
-    </div>
-
-    <div class="side-block">
-      <div class="side-title">运行环境</div>
-      <div class="kv"><span>对话模型</span><span>deepseek-chat</span></div>
-      <div class="kv"><span>向量模型</span><span>text-embedding-v3</span></div>
-      <div class="kv"><span>DeepSeek 余额</span><span>{{ balanceText }}</span></div>
-      <div class="kv"><span>服务状态</span><span>{{ statusText }}</span></div>
     </div>
 
     <div class="side-block">

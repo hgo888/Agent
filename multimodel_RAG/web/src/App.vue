@@ -35,7 +35,6 @@ const input = ref('')
 const busy = ref(false)
 const health = ref({ status: 'loading' })
 const meta = ref({ index: {}, routes: {} })
-const balance = ref({})
 const presets = ref(FALLBACK_PRESETS)
 const sideOpen = ref(false)
 const streamEl = ref(null)
@@ -119,11 +118,6 @@ async function loadMeta() {
     if (Array.isArray(p?.items) && p.items.length) presets.value = p.items
   } catch (err) {
     /* 元信息失败不影响对话 */
-  }
-  try {
-    balance.value = await fetch('/api/balance').then((r) => r.json())
-  } catch (err) {
-    balance.value = { ok: false, reason: 'network' }
   }
 }
 
@@ -313,7 +307,6 @@ onBeforeUnmount(() => {
       :open="sideOpen"
       :health="health"
       :meta="meta"
-      :balance="balance"
       :presets="presets"
       :busy="busy"
       @pick="send"
