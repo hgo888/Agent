@@ -48,8 +48,10 @@ national_retriever_tool = create_retriever_tool(
 )
 # vector_result=vector_store.similarity_search(query="黄姚古镇旅游线路推荐一下",kwargs={"score_threshold":0.1})
 # print("vector_result:",vector_result)
-tool_result=national_retriever_tool.invoke("从兰州出发，车程约两小时可到达哪些旅游景点？") #黄姚古镇旅游线路推荐一下
-print("tool_result:",tool_result)
+# 课程遗留的调试代码：import 时就会真实检索一次并打印整段文档（还会调一次 embedding 接口）。
+# 已注释，避免启动噪音与无谓开销。
+# tool_result=national_retriever_tool.invoke("从兰州出发，车程约两小时可到达哪些旅游景点？")
+# print("tool_result:",tool_result)
 # %%
 SYSTEM_INSTRUCTION = """
 你是一个中国大陆旅游向导，你善于回答中国内陆各省市旅游相关的一切问题。
@@ -219,6 +221,8 @@ rag_agent = workflow.compile(name="rag_agent")
 print("rag Agent构建完成")
 # %%
 # 绘制langGraph流程图
+import matplotlib
+matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
 from matplotlib import pyplot as plt
 import matplotlib.image as mpimg
 from io import BytesIO
@@ -228,7 +232,7 @@ graph_png = compiled_graph.get_graph().draw_mermaid_png()
 img = mpimg.imread(BytesIO(graph_png), format='PNG')
 plt.imshow(img)
 plt.axis('off')
-plt.show()
+# plt.show()  # Agg 后端无窗口，图形已保存到 ./build_graph.png
 with open("./build_graph.png", "wb") as f:
     f.write(graph_png)
 # %%

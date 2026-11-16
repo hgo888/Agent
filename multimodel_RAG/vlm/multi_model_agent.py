@@ -224,6 +224,8 @@ multi_model_agent = workflow.compile(name="multi_model_agent")
 
 # 编译智能体并生成入口
 #%%
+import matplotlib
+matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
 from matplotlib import pyplot as plt
 import matplotlib.image as mpimg
 from io import BytesIO
@@ -232,7 +234,7 @@ graph_png = multi_model_agent.get_graph().draw_mermaid_png()
 img = mpimg.imread(BytesIO(graph_png), format='PNG')
 plt.imshow(img)
 plt.axis('off')
-plt.show()
+# plt.show()  # Agg 后端无窗口，图形已保存到 ./multimodel_agenticRAG.png
 with open("./multimodel_agenticRAG.png", "wb") as f:
     f.write(graph_png)
 #%%

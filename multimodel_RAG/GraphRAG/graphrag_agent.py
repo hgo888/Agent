@@ -40,11 +40,12 @@ print("communities:",communities)
 print("community_reports:",community_reports)
 print("text_units:",text_units)
 #%%
-print(entities.title[3])
-print(community_reports.summary)
+# 课程遗留的调试输出：启动时会打印上千行 DataFrame 内容，已注释
+# print(entities.title[3])
+# print(community_reports.summary)
 #%%
 from dotenv import load_dotenv
-load_dotenv('/root/autodl-tmp/multimodel_RAG/.env')
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 MODEL_NAME = "deepseek-chat"
 model_config = {
     "model": MODEL_NAME,
@@ -59,8 +60,9 @@ model=init_chat_model(model="deepseek-chat",
                         model_provider="deepseek",
                         api_key= os.getenv("DEEPSEEK_API_KEY"),
                         base_url="https://api.deepseek.com")
-print(model)
-print(model.invoke("你好"))
+# 注意：这里原本有一句 print(model.invoke("你好"))，它在模块顶层真实调用大模型，
+# 意味着每次 import 都要花一次 API 请求；网络不稳时会直接卡住整个程序启动。
+# 已注释，改成不产生任何网络请求。
 
 #%%
 class State(TypedDict):
@@ -229,6 +231,8 @@ graphrag_agent = workflow.compile(name="graphrag_agent")
 print("Graphrag Agent构建完成")
 #%%
 #绘制langGraph流程图
+import matplotlib
+matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
 from matplotlib import pyplot as plt
 import matplotlib.image as mpimg
 from io import BytesIO
@@ -237,7 +241,7 @@ graph_png = graphrag_agent.get_graph().draw_mermaid_png()
 img = mpimg.imread(BytesIO(graph_png), format='PNG')
 plt.imshow(img)
 plt.axis('off')
-plt.show()
+# plt.show()  # Agg 后端无窗口，图形已保存到 ./build_graphrag.png
 with open("./build_graphrag.png", "wb") as f:
     f.write(graph_png)
 #%%

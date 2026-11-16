@@ -9,6 +9,12 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE_DIR)
 from dotenv import load_dotenv
 load_dotenv(os.path.join(BASE_DIR, ".env"))
+
+# 必须在导入任何 agent 之前设置：三个 agent 模块在被 import 时都会调用 plt.show()，
+# 默认后端（TkAgg）会弹出窗口并一直阻塞，导致程序停在启动阶段
+import matplotlib
+matplotlib.use("Agg")
+
 from Naive_RAG.rag_agent import rag_agent
 from GraphRAG.graphrag_agent import graphrag_agent
 from langchain.chat_models import init_chat_model
