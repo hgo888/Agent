@@ -60,3 +60,6 @@ Thumbs.db
 # 前端构建产物随仓库分发（FastAPI 直接托管，用户机器可能没有 Node）
 !web/dist/
 !web/dist/**
+
+# trace / feedback（线上数据，随时间增长，不进仓库）
+logs/

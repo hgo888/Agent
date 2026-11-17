@@ -33,7 +33,7 @@ from typing import Any, Dict, Literal
 from typing_extensions import Annotated, TypedDict
 
 from langchain.chat_models import init_chat_model
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langgraph.graph import END, StateGraph, add_messages
 from pydantic import BaseModel, Field
@@ -201,13 +201,50 @@ def _last_ai_message(messages: list[AnyMessage]) -> AnyMessage | None:
     return None
 
 
-async def ask_stream(history: list[AnyMessage], emit) -> tuple[AnyMessage | None, str]:
+def _msg_text(msg: Any) -> str:
+    content = getattr(msg, "content", "")
+    if isinstance(content, list):
+        return "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in content
+        )
+    return str(content)
+
+
+def extract_contexts(messages: list[AnyMessage], history: list[AnyMessage]) -> list[dict]:
+    """取出本轮真正被喂给模型的检索结果（ToolMessage）。
+
+    历史消息里不会留 ToolMessage，所以按对象身份过滤即可只拿到本轮的检索。
+    这是 L1 接地校验的输入——「模型看到的原文」而不是「我们以为它看到的」。
+    """
+    seen_ids = {id(m) for m in history}
+    out: list[dict] = []
+    seen_text: set[str] = set()
+    for msg in messages:
+        if not isinstance(msg, ToolMessage) or id(msg) in seen_ids:
+            continue
+        text = _msg_text(msg)
+        if not text or text in seen_text:
+            continue
+        seen_text.add(text)
+        out.append({"tool": getattr(msg, "name", "") or "retriever", "text": text})
+    return out
+    return None
+
+
+async def ask_stream(
+    history: list[AnyMessage], emit, capture: dict | None = None
+) -> tuple[AnyMessage | None, str]:
     """流式执行一轮问答，逐节点回调事件。
 
     emit 是 async 回调，收到的事件类型：
         {"type": "stage",  "stage": "routing", "text": "..."}
         {"type": "routed", "route": "...", "meta": {...}}
         {"type": "stage",  "stage": "working", "route": "...", "text": "..."}
+
+    capture 若传入，会被填上本轮的路由、检索上下文、耗时与答案，
+    供 trace 落盘与 L1 接地校验使用。
+
     返回 (最终 AIMessage, 路由名)
     """
     await emit({"type": "stage", "stage": "routing", "text": "正在判断该由哪位专家接手…"})
@@ -243,18 +280,28 @@ async def ask_stream(history: list[AnyMessage], emit) -> tuple[AnyMessage | None
                 merged = _merge_messages(merged, out["messages"])
 
     final = _last_ai_message(merged)
+    elapsed = round(time.time() - started, 1)
     print(
-        f"[ask] route={route or '-'} elapsed={time.time() - started:.1f}s "
+        f"[ask] route={route or '-'} elapsed={elapsed:.1f}s "
         f"answer_len={len(str(final.content)) if final else 0}",
         flush=True,
     )
+    if capture is not None:
+        capture.update(
+            {
+                "route": route,
+                "contexts": extract_contexts(merged, history),
+                "elapsed": elapsed,
+                "answer": _msg_text(final) if final else "",
+            }
+        )
     return final, route
 
 
-async def ask(history: list[AnyMessage]) -> tuple[AnyMessage | None, str]:
+async def ask(history: list[AnyMessage], capture: dict | None = None) -> tuple[AnyMessage | None, str]:
     """非流式执行，内部复用同一套编排。"""
 
     async def _noop(_evt):
         return None
 
-    return await ask_stream(history, _noop)
+    return await ask_stream(history, _noop, capture)

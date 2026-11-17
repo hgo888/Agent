@@ -28,6 +28,8 @@ matplotlib.use("Agg")
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from evalkit import grounding
+from evalkit import trace as trace_store
 from system_core import ROUTE_META, ask_stream, compiled_workflow
 
 print("总智能体流程:", compiled_workflow)
@@ -73,10 +75,32 @@ async def run_workflow():
                 print(f"res: rag_method='{evt['route']}'（{meta.get('name', '')}）")
 
         try:
-            final_ai_msg, _route = await ask_stream(messages_list, emit)
+            capture = {}
+            final_ai_msg, _route = await ask_stream(messages_list, emit, capture)
             if final_ai_msg:
                 messages_list.append(final_ai_msg)
                 print(f"本轮回复结果: {final_ai_msg.content}")
+                # 落 trace + 接地校验，命令行会话同样进入数据闭环
+                try:
+                    g = grounding.verify(
+                        capture.get("answer", ""),
+                        [c["text"] for c in capture.get("contexts", [])],
+                        use_corpus=True,
+                    )
+                    trace_store.write_trace(
+                        request_id=trace_store.new_request_id(),
+                        session_id="cli",
+                        question=user_input,
+                        answer=capture.get("answer", ""),
+                        route=capture.get("route", ""),
+                        elapsed=capture.get("elapsed", 0.0),
+                        contexts=capture.get("contexts", []),
+                        grounding=g,
+                        source="cli",
+                    )
+                    print(f"[接地] {grounding.brief(g)}")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[trace] 写入失败（不影响回答）: {exc}")
             else:
                 print("未获取到有效回复")
         except Exception as e:  # noqa: BLE001

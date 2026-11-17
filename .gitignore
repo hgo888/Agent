@@ -59,3 +59,9 @@ desktop.ini
 *.zip
 *.7z
 *.tar.gz
+
+# ---------- 前端 ----------
+node_modules/
+# web/dist 需要随仓库分发：FastAPI 直接托管，缺了它网页会 503
+!web/dist/
+!web/dist/**

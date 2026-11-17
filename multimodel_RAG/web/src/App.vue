@@ -155,7 +155,9 @@ async function send(text) {
     elapsed: 0,
     stageText: '正在判断该由哪位专家接手…',
     pending: true,
-    error: ''
+    error: '',
+    requestId: '',
+    question: content
   })
   messages.value.push(assistant)
   busy.value = true
@@ -207,6 +209,7 @@ async function send(text) {
           assistant.routeMeta =
             assistant.routeMeta || FALLBACK_ROUTES[evt.route] || null
           assistant.elapsed = evt.elapsed || 0
+          assistant.requestId = evt.request_id || ''
           answerText = evt.content || ''
         } else if (evt.type === 'error') {
           assistant.error = evt.message || '未知错误'
@@ -256,6 +259,24 @@ function typeOut(message, fullText) {
 }
 
 /* ------------------------------------------------------------ 交互 */
+async function sendFeedback(msg, payload) {
+  try {
+    await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: session.value,
+        request_id: msg.requestId || '',
+        value: payload.value,
+        reason: payload.reason || '',
+        question: msg.question || ''
+      })
+    })
+  } catch (err) {
+    /* 反馈失败不影响对话，只是少了一条线上信号 */
+  }
+}
+
 function onKeydown(event) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
@@ -359,7 +380,12 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <MessageItem v-for="msg in messages" :key="msg.id" :message="msg" />
+          <MessageItem
+            v-for="msg in messages"
+            :key="msg.id"
+            :message="msg"
+            @feedback="(payload) => sendFeedback(msg, payload)"
+          />
         </div>
       </section>
 

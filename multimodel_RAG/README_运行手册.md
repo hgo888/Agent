@@ -120,6 +120,31 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 
 跑 4 条标准问题，断言路由命中与回答有效，结果写进 `回归测试报告.md`。
 
+### golden set 评估（L0 规则 + L1 接地，约 ¥1.2，4~5 分钟）
+
+`scripts/regression.py` 只回答「程序有没有把问题送到对的智能体」，**不回答「答案对不对」**。
+判答案对错的是 `evalkit/`：
+
+```cmd
+:: 判答案对错（路由 + 必含/禁含 + 数字是否编的），写 eval_report.md
+.venv312\Scripts\python.exe -m evalkit.run_eval
+
+:: 改完判定规则后回放上一轮结果重算（不花钱、秒级）
+.venv312\Scripts\python.exe -m evalkit.run_eval --replay
+
+:: 不花钱：用已存 trace 重新跑一遍接地校验
+.venv312\Scripts\python.exe -m evalkit.run_eval --offline
+
+:: 行为信号：同意图追问率、点踩率、拒答率、接地失败率
+.venv312\Scripts\python.exe -m evalkit.run_eval --behavior
+
+:: L1 自测（不花钱，7 条内置用例）
+.venv312\Scripts\python.exe -m evalkit.grounding --selftest
+```
+
+24 条用例覆盖四类：事实型、归纳型、港澳台、**应拒答**（写代码/股票/境外/法律）。
+`evalkit/README.md` 有判定口径与已知漏点，改规则前请先读。
+
 ---
 
 ## 6. 四条标准测试问题
@@ -174,7 +199,14 @@ multimodel_RAG/
 ├─ patches/                   graphrag 的 DeepSeek 补丁（含说明与脚本）
 ├─ scripts/
 │  ├─ selfcheck.py            环境自检
-│  └─ regression.py           四路回归
+│  └─ regression.py           四路回归（只看路由，不看答案对错）
+├─ evalkit/                   答案对错的裁判（L0 规则 + L1 接地 + 行为信号）
+│  ├─ grounding.py            数字断言回查原文
+│  ├─ trace.py                trace 落盘与行为统计
+│  ├─ run_eval.py             golden set 跑批
+│  └─ dataset/                24 条用例 + 冻结上下文快照
+├─ logs/                      traces.jsonl / feedback.jsonl（线上数据，不入库）
+├─ eval_report.md             最近一次评估报告
 ├─ faiss_index/               主向量库（4824 条）
 ├─ vlm/result_markdown/       多模态向量库（363 条）
 └─ GraphRAG/tourist_graphrag/

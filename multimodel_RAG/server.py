@@ -36,6 +36,9 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+from evalkit import grounding
+from evalkit import trace as trace_store
+
 DIST_DIR = BASE_DIR / "web" / "dist"
 
 # ---------------------------------------------------------------- 运行状态
@@ -113,6 +116,17 @@ def _load_core() -> None:
         STATE["loaded_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         STATE["status"] = "ready"
         print(f"[server] 知识库就绪，耗时 {STATE['seconds']}s", flush=True)
+
+        # 后台预热原文索引（约 3MB，正则全文扫一遍要几秒），避免首个请求承担
+        def _warm() -> None:
+            try:
+                t1 = time.time()
+                grounding.corpus_index()
+                print(f"[server] 接地语料索引就绪，耗时 {time.time() - t1:.1f}s", flush=True)
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+
+        threading.Thread(target=_warm, name="grounding-warm", daemon=True).start()
     except BaseException as exc:  # noqa: BLE001
         traceback.print_exc()
         STATE["status"] = "error"
@@ -155,6 +169,14 @@ class ChatIn(BaseModel):
 
 class ResetIn(BaseModel):
     session_id: str = Field(default="default")
+
+
+class FeedbackIn(BaseModel):
+    session_id: str = Field(default="default")
+    request_id: str = ""
+    value: int = 1          # 1 = 👍，-1 = 👎
+    reason: str = ""
+    question: str = ""
 
 
 def _sse(payload: Dict[str, Any]) -> str:
@@ -221,6 +243,29 @@ async def reset(body: ResetIn) -> Dict[str, Any]:
     return {"ok": True}
 
 
+@app.post("/api/feedback")
+async def feedback(body: FeedbackIn) -> Dict[str, Any]:
+    """记录 👍/👎。刻意只落盘，不自动进 golden set。
+
+    候选 case 必须人工过一道闸（笔记 5.6：机器圈出 5 条，人只签 1 条），
+    否则回归集会很快被噪声和重复样本撑烂。
+    """
+    rec = trace_store.write_feedback(
+        request_id=body.request_id,
+        session_id=body.session_id,
+        value=body.value,
+        reason=body.reason,
+        question=body.question,
+    )
+    return {"ok": True, "record": rec}
+
+
+@app.get("/api/behavior")
+async def behavior() -> Dict[str, Any]:
+    """行为信号：追问率、点踩率、拒答率、接地失败率。"""
+    return trace_store.behavior_report()
+
+
 @app.post("/api/chat")
 async def chat(body: ChatIn) -> StreamingResponse:
     session_id = body.session_id or "default"
@@ -249,6 +294,9 @@ async def chat(body: ChatIn) -> StreamingResponse:
                 if CHAT_LOCK.locked():
                     await emit({"type": "stage", "stage": "queued", "text": "前面的问题还在处理，已排队…"})
 
+                capture: Dict[str, Any] = {}
+                request_id = trace_store.new_request_id()
+
                 async with CHAT_LOCK:
                     started = time.time()
 
@@ -257,7 +305,7 @@ async def chat(body: ChatIn) -> StreamingResponse:
                         evt["elapsed"] = round(time.time() - started, 1)
                         await emit(evt)
 
-                    final, route = await mod.ask_stream(history, relay)
+                    final, route = await mod.ask_stream(history, relay, capture)
 
                 if final is None:
                     history.remove(human_msg)
@@ -274,14 +322,40 @@ async def chat(body: ChatIn) -> StreamingResponse:
                         part.get("text", "") if isinstance(part, dict) else str(part)
                         for part in content
                     )
+                answer_text = str(content)
                 await emit(
                     {
                         "type": "answer",
-                        "content": str(content),
+                        "content": answer_text,
                         "route": route,
                         "elapsed": round(time.time() - started, 1),
+                        "request_id": request_id,
                     }
                 )
+
+                # 答案已经推给浏览器，接地校验与落盘放到线程里，不拖慢首屏
+                try:
+                    contexts = capture.get("contexts") or []
+                    g = await asyncio.to_thread(
+                        grounding.verify,
+                        answer_text,
+                        [c.get("text", "") for c in contexts],
+                        True,
+                    )
+                    trace_store.write_trace(
+                        request_id=request_id,
+                        session_id=session_id,
+                        question=question,
+                        answer=answer_text,
+                        route=route,
+                        elapsed=capture.get("elapsed") or round(time.time() - started, 1),
+                        contexts=contexts,
+                        grounding=g,
+                        source="web",
+                    )
+                    print(f"[trace] {request_id} {grounding.brief(g)}", flush=True)
+                except Exception:  # noqa: BLE001
+                    traceback.print_exc()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001

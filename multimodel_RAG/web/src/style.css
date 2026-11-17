@@ -507,6 +507,74 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* 反馈（L3 行为信号：点踩是最有价值的线上信号） */
+.fb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.bubble:hover .fb-row,
+.fb-row:focus-within {
+  opacity: 1;
+}
+
+.fb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.fb-btn:hover {
+  color: var(--jade-deep);
+  border-color: var(--jade);
+}
+
+.fb-done {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fb-reasons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fb-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fb-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-soft);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.fb-chip:hover {
+  border-color: var(--jade);
+  color: var(--jade-deep);
+}
+
 /* Markdown */
 .md > *:first-child { margin-top: 0; }
 .md > *:last-child { margin-bottom: 0; }
