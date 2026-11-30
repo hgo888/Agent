@@ -99,26 +99,29 @@ def main() -> int:
             continue
         check(f"依赖 {pkg}", got == want, f"{got}" + ("" if got == want else f"（期望 {want}）"))
 
-    # ---------- 3. matplotlib 后端 ----------
-    # 不检查环境变量（没人会记得设），而是检查入口文件是否已硬编码 Agg
-    entry = ROOT / "System_Agent.py"
-    try:
-        hardcoded = 'matplotlib.use("Agg")' in entry.read_text(encoding="utf-8", errors="ignore")
-        check("System_Agent 硬编码 Agg", hardcoded, "已硬编码，无需环境变量" if hardcoded else "缺少 matplotlib.use('Agg')，启动会弹窗卡住")
-    except Exception as e:  # noqa: BLE001
-        check("System_Agent 硬编码 Agg", False, str(e)[:80])
-
-    # 三个 agent 模块在 import 阶段都会画流程图，若 plt.show() 没注释掉会阻塞启动
-    blocking = []
+    # ---------- 3. import 期副作用 ----------
+    # 绘图已从 import 路径移出。这里静态检查：入口文件里不应再出现绘图调用，
+    # 否则启动就会联网渲染 + 写盘，断网时直接抛错（历史上还叠加过 plt.show() 阻塞）。
+    draw_calls = []
     for rel in ("System_Agent.py", "Naive_RAG/rag_agent.py", "vlm/multi_model_agent.py", "GraphRAG/graphrag_agent.py"):
         try:
             for line in (ROOT / rel).read_text(encoding="utf-8", errors="ignore").splitlines():
-                if line.strip().startswith("plt.show()"):
-                    blocking.append(rel)
+                code = line.split("#", 1)[0]
+                if "draw_mermaid_png(" in code or code.strip().startswith("plt.show("):
+                    draw_calls.append(rel)
                     break
         except Exception:  # noqa: BLE001
             pass
-    check("无阻塞式 plt.show()", not blocking, "都会阻塞启动: " + ", ".join(blocking) if blocking else "已全部注释")
+    check(
+        "import 无绘图副作用",
+        not draw_calls,
+        "仍有绘图调用: " + ", ".join(draw_calls) if draw_calls else "流程图改为按需生成",
+    )
+    check(
+        "流程图脚本存在",
+        (ROOT / "scripts" / "draw_graphs.py").exists(),
+        "scripts/draw_graphs.py",
+    )
 
     # ---------- 4. graphrag 补丁 ----------
     try:

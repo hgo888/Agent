@@ -89,9 +89,9 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 .venv312\Scripts\python.exe System_Agent.py
 ```
 
-不需要设任何环境变量（matplotlib 后端已硬编码为 Agg）。
+不需要设任何环境变量，也不需要图形库：流程图已改为按需生成（`python scripts/draw_graphs.py`），启动路径不再 import matplotlib。
 
-启动约 **60~90 秒**（要加载图谱、向量库、并渲染三张流程图），期间没有任何输出是正常的。出现下面这行就可以提问：
+启动约 **30~60 秒**（要加载图谱与两个向量库；不再联网渲染流程图），期间没有输出是正常的。出现下面这行就可以提问：
 
 ```
 请输入本轮问题（输入 'exit' 退出）:
@@ -107,7 +107,7 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 .venv312\Scripts\python.exe scripts\selfcheck.py
 ```
 
-检查 22 项：Python 版本、5 个关键依赖版本、Agg 硬编码、graphrag 补丁在位、两个 Faiss 索引条数、5 个 parquet 行数、3 个 LanceDB 表、两个 Key、余额。
+检查 24 项：Python 版本、5 个关键依赖版本、import 无绘图副作用、流程图脚本在位、graphrag 补丁在位、两个 Faiss 索引条数、5 个 parquet 行数、3 个 LanceDB 表、两个 Key、余额。
 
 - `[PASS]` / `[WARN]` / `[FAIL]`，退出码 0 表示无 FAIL
 - 加 `--offline` 跳过余额查询，加 `--deep` 额外真实 import 三个 agent（慢 30~60 秒）
@@ -164,7 +164,7 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `'MPLBACKEND' 不是内部或外部命令` | 在 CMD 里用了 bash 的 `VAR=x cmd` 语法 | 不要加前缀，Agg 已写进代码 |
+| `'MPLBACKEND' 不是内部或外部命令` | 在 CMD 里用了 bash 的 `VAR=x cmd` 语法 | 不要加前缀；现在启动路径根本不需要该变量 |
 | `ModuleNotFoundError: No module named 'dotenv'` | 用错了环境（比如系统 Python 或已删除的旧 .venv） | 用 `.venv312\Scripts\python.exe` 启动 |
 | `could not open .../index.faiss` | faiss 打不开含中文的绝对路径 | 从项目根启动（run.bat 已做 `cd /d %~dp0`） |
 | `401 / Authentication Fails` | Key 无效或带了尖括号 | 检查 `.env`，值不要写成 `<sk-...>` |
@@ -172,7 +172,7 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 | 重建索引卡在 `create_community_reports` | graphrag 补丁丢失 | `python patches\apply_patches.py` |
 | `This response_format type is unavailable` | 同上的真正原因（被重试日志淹没了） | 同上 |
 | `python: can't open file` / 中文乱码 | 在错误的目录执行 | 先 `cd /d` 到项目根 |
-| 启动卡住不再前进（停在 `xxx Agent构建完成`） | 有模块在 import 阶段调用了 `plt.show()` 或大模型（网络不通就永久等） | 已全部修复；`selfcheck.py` 有一项专门检查这个 |
+| 启动卡住不再前进（停在 `xxx Agent构建完成`） | 有模块在 import 阶段调用了绘图或大模型（网络不通就永久等） | 已全部移出 import 路径；`selfcheck.py` 有一项静态检查「import 无绘图副作用」 |
 | 启动后停在提示符不动 | 在等 `input()`，正常 | 直接输入问题回车 |
 | 网页打开显示 `前端尚未构建` | `web/dist` 不存在 | `cd web && npm install && npm run build` |
 | 网页一直停在「正在加载知识库」 | 后端起来了但核心加载失败 | 看命令行窗口的 `[server] 加载失败:` 与 traceback |

@@ -11,20 +11,17 @@ pip install -U "langgraph-cli[inmem]"
 """
 from __future__ import annotations
 import os
-import asyncio
-from typing import Literal
 from langchain.chat_models import init_chat_model
 from langchain_openai import OpenAIEmbeddings
 from langchain_community.vectorstores import FAISS
-# from langchain.tools.retriever import create_retriever_tool
 from langchain_core.tools import create_retriever_tool
-from langgraph.graph import MessagesState, StateGraph, START, END
+from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 from pydantic import BaseModel, Field
 from typing import Literal
-from typing_extensions import TypedDict,Annotated    # 如果需要向后兼容
-from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, AIMessage
-from langgraph.graph import MessagesState, StateGraph, END, add_messages
+from typing_extensions import TypedDict, Annotated
+from langchain_core.messages import AnyMessage, HumanMessage
+from langgraph.graph import add_messages
 #%%
 import os
 from dotenv import load_dotenv
@@ -40,7 +37,7 @@ MODEL_NAME = "deepseek-chat"
 model = init_chat_model(model=MODEL_NAME, model_provider="deepseek", temperature=0)
 # - grader_model：用于判断文档相关性的小助手模型。
 grader_model = init_chat_model(model=MODEL_NAME, model_provider="deepseek", temperature=0)
-print(grader_model)
+# 原本这里 print(grader_model)，会打印整段客户端配置（含掩码后的 key），启动噪音
 embeddings_model = OpenAIEmbeddings(
         api_key=os.getenv("QWEN_API_KEY"),  # 如果您没有配置环境变量，请在此处用您的API Key进行替换
         base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -197,13 +194,9 @@ async def refine_query(state: State):
 async def generate_final_answer(state: State):
     for message in state["messages"][::-1]:
         if isinstance(message, HumanMessage):
-            print("这是最近一次用户消息")
             question=message.content
             break
-    print("进入multi_model_rag agent生成回答节点:", state)
-    print("question:", question)
     context = state["messages"][-1].content
-    print("context:", context)
     prompt = ANSWER_PROMPT.format(question=question, context=context)
     resp = await model.ainvoke([{"role": "user", "content": prompt}])
     return {"messages": [resp]}
@@ -223,52 +216,5 @@ workflow.add_edge("refine_query", "generate_respond")
 multi_model_agent = workflow.compile(name="multi_model_agent")
 
 # 编译智能体并生成入口
-#%%
-import matplotlib
-matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
-from matplotlib import pyplot as plt
-import matplotlib.image as mpimg
-from io import BytesIO
-# 打印文本流程图
-graph_png = multi_model_agent.get_graph().draw_mermaid_png()
-img = mpimg.imread(BytesIO(graph_png), format='PNG')
-plt.imshow(img)
-plt.axis('off')
-# plt.show()  # Agg 后端无窗口，图形已保存到 ./multimodel_agenticRAG.png
-with open("./multimodel_agenticRAG.png", "wb") as f:
-    f.write(graph_png)
-#%%
-# 台湾旅游需要准备什么
-# 香港的景点推荐几个
-# 澳门旅游怎么说
-# 澳门和香港旅游有什么不同点？
-# 进行query_refine但最终没优化出来的:香港和拜登的关系是啥
-# 台湾、香港、澳门旅游有什么差异点
-# async def chat_with_agent():
-#     print("MultimodelRAG 旅游助手已启动！输入 '退出' 结束对话")
-#     print("=" * 50)
-#     while True:
-#         try:
-#             user_input = input("\n请输入您的问题: ").strip()
-#             if user_input.lower() in ['退出', 'exit', 'quit']:
-#                 print("感谢使用，再见！")
-#                 break
-#             if not user_input:
-#                 continue
-#             print("\n正在处理...")
-#             result = await multi_model_agent.ainvoke({
-#                 "messages": [{"role": "user", "content": user_input}],
-#                 "generate_times": 0
-#             })
-#             response = result.get("messages")[-1].content
-#             print(f"\n助手回答: {response}")
-#
-#         except KeyboardInterrupt:
-#             print("\n\n对话已中断")
-#             break
-#         except Exception as e:
-#             print(f"\n发生错误: {str(e)}")
-#
-#
-# if __name__ == "__main__":
-#     asyncio.run(chat_with_agent())
+# 流程图不再在 import 阶段绘制（那会联网渲染并写文件）。
+# 需要更新 multimodel_agenticRAG.png 时运行：python scripts/draw_graphs.py

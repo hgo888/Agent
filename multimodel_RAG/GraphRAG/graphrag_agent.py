@@ -5,40 +5,32 @@
 #pip install azure-storage-blob
 from __future__ import annotations
 import os
-import asyncio
 from pathlib import Path
-from typing import Literal, Dict, Any
+from typing import Literal
 import pandas as pd
 from langchain.chat_models import init_chat_model
-from langchain.tools import BaseTool
-from langchain.tools import tool
-from langgraph.graph import MessagesState, StateGraph, START, END
+from langchain_core.tools import tool
+from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 from pydantic import BaseModel, Field
 # 加载GraphRAG数据和配置
 from graphrag.config.load_config import load_config
 import graphrag.api as api
-from typing import Literal
-from typing_extensions import TypedDict,Annotated    # 如果需要向后兼容
-from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, AIMessage
-from langgraph.graph import MessagesState, StateGraph, END, add_messages
+from typing_extensions import TypedDict, Annotated
+from langchain_core.messages import AnyMessage, HumanMessage
+from langgraph.graph import add_messages
 # Load configuration from a file.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(BASE_DIR)
 GRAPHRAG_ROOT = os.path.join("GraphRAG", "tourist_graphrag")
 GRAPH_OUTPUT = os.path.join(GRAPHRAG_ROOT, "output")
 cfg = load_config(Path(GRAPHRAG_ROOT))
-print(cfg)
 #%%
 entities = pd.read_parquet(os.path.join(GRAPH_OUTPUT, "entities.parquet"))
 communities = pd.read_parquet(os.path.join(GRAPH_OUTPUT, "communities.parquet"))
 community_reports = pd.read_parquet(os.path.join(GRAPH_OUTPUT, "community_reports.parquet"))
 text_units = pd.read_parquet(os.path.join(GRAPH_OUTPUT, "text_units.parquet"))
 relationships = pd.read_parquet(os.path.join(GRAPH_OUTPUT, "relationships.parquet"))
-print("entities:",entities)
-print("communities:",communities)
-print("community_reports:",community_reports)
-print("text_units:",text_units)
 #%%
 # 课程遗留的调试输出：启动时会打印上千行 DataFrame 内容，已注释
 # print(entities.title[3])
@@ -161,7 +153,6 @@ async def grade_search_docs(state: State, evaluate_model=model) -> Literal[
     for message in state["messages"][::-1]:
         if isinstance(message, HumanMessage):
             question=message.content
-            print(f"这是最近一次用户消息:{question}")
             break
     if not question:
         return "generate_final_answer"
@@ -192,11 +183,9 @@ async def refine_query(state: State):
     for message in state["messages"][::-1]:
         if isinstance(message, HumanMessage):
             question=message.content
-            print(f"这是最近一次用户消息:{question}")
             break
     if not question:
         return {"generate_times": state["generate_times"], "messages": [{"role": "user", "content": "改写出错"}]}
-    print("进入GraphRag agent重写节点:", state)
     prompt = REFINE_PROMPT.format(question=question)
     resp = await model.ainvoke([{"role": "user", "content": prompt}])
     return {"generate_times":state["generate_times"],"messages": [{"role": "user", "content": resp.content}]}
@@ -207,10 +196,7 @@ async def generate_final_answer(state: State):
     for message in state["messages"][::-1]:
         if isinstance(message, HumanMessage):
             question=message.content
-            print(f"这是最近一次用户消息:{question}")
             break
-    print("进入GraphRag agent生成回答节点:", state)
-    print("question:", question)
     ctx = state["messages"][-1].content #取出tool_message
     prompt = ANSWER_PROMPT.format(question=question, context=ctx)
     resp = await model.ainvoke([{"role": "user", "content": prompt}])
@@ -229,53 +215,5 @@ workflow.add_edge("generate_final_answer", END)
 workflow.add_edge("refine_query", "generate_respond")
 graphrag_agent = workflow.compile(name="graphrag_agent")
 print("Graphrag Agent构建完成")
-#%%
-#绘制langGraph流程图
-import matplotlib
-matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
-from matplotlib import pyplot as plt
-import matplotlib.image as mpimg
-from io import BytesIO
-# 打印文本流程图
-graph_png = graphrag_agent.get_graph().draw_mermaid_png()
-img = mpimg.imread(BytesIO(graph_png), format='PNG')
-plt.imshow(img)
-plt.axis('off')
-# plt.show()  # Agg 后端无窗口，图形已保存到 ./build_graphrag.png
-with open("./build_graphrag.png", "wb") as f:
-    f.write(graph_png)
-#%%
-#从济南出发有哪些景点推荐去
-#福州出发2小时以内有哪些地方可以去
-#中国有哪些有名的"山"类型的景点
-# # 运行异步函数
-# async def chat_with_agent():
-#     print("GraphRAG 旅游助手已启动！输入 '退出' 结束对话")
-#     print("=" * 50)
-#     while True:
-#         try:
-#             user_input = input("\n请输入您的问题: ").strip()
-#             if user_input.lower() in ['退出', 'exit', 'quit']:
-#                 print("感谢使用，再见！")
-#                 break
-#
-#             if not user_input:
-#                 continue
-#
-#             print("\n正在处理...")
-#             result = await graphrag_agent.ainvoke({
-#                 "messages": [{"role": "user", "content": user_input}],
-#                 "generate_times": 0
-#             })
-#             response = result.get("messages")[-1].content
-#             print(f"\n助手回答: {response}")
-#
-#         except KeyboardInterrupt:
-#             print("\n\n对话已中断")
-#             break
-#         except Exception as e:
-#             print(f"\n发生错误: {str(e)}")
-#
-#
-# if __name__ == "__main__":
-#     asyncio.run(chat_with_agent())
+# 流程图不再在 import 阶段绘制（那会联网渲染并写文件）。
+# 需要更新 build_graphrag.png 时运行：python scripts/draw_graphs.py

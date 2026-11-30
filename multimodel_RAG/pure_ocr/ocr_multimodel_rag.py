@@ -24,8 +24,6 @@ vi /root/miniconda3/lib/python3.12/site-packages/timm/models/_builder.py 159行�
 #%%
 from __future__ import annotations
 import os
-import asyncio
-from typing import Literal
 from dotenv import load_dotenv
 load_dotenv('/root/autodl-tmp/multimodel_RAG/.env')
 from langchain.chat_models import init_chat_model
@@ -108,7 +106,7 @@ print(image_folder)
 #%%
 # 第三步：将pdf转换为Markdown文档输出至指定路径下:
 from pathlib import Path
-from typing import List, Set, Dict, Optional
+from typing import List, Set, Dict
 import logging
 from html2text import html2text
 logging.basicConfig(level=logging.INFO)

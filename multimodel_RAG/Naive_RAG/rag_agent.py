@@ -1,18 +1,15 @@
 from __future__ import annotations
 import os
-import asyncio
-from typing import Literal
 from dotenv import load_dotenv
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 # faiss 在 Windows 下无法打开含中文的绝对路径，统一切到项目根目录并使用相对路径
 os.chdir(BASE_DIR)
 from langchain.chat_models import init_chat_model
-from langchain_openai import OpenAIEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.tools.retriever import create_retriever_tool
-from langgraph.graph import MessagesState, StateGraph, START, END
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.graph import StateGraph, START, END
+from langgraph.prebuilt import ToolNode
 from pydantic import BaseModel, Field
 os.environ['DEEPSEEK_API_KEY']=os.getenv("DEEPSEEK_API_KEY")
 MODEL_NAME = "deepseek-chat"
@@ -111,9 +108,7 @@ class State(TypedDict):
 
 # 定义langgraph节点
 async def generate_response(state: State):
-    print("rag_state:",state)
     state["generate_times"]+=1 #统计检索次数
-    print("进入rag_agent,当前系统回复次数+1:", state["generate_times"])
     """LLM decides to answer directly or call retriever tool."""
     response = await model.bind_tools([national_retriever_tool]).ainvoke(
         [
@@ -123,8 +118,6 @@ async def generate_response(state: State):
     )
     messages_list=state["messages"]
     messages_list.append(response)
-    print("出generate_response的message_list:",messages_list)
-    print("generate_response", response)
     return {"generate_times":state["generate_times"],"messages": messages_list} #[response]
 
 
@@ -148,12 +141,8 @@ async def grade_search_docs(state: State, evaluate_model=model) -> Literal[
         return "generate_final_answer"
     ctx = state["messages"][-1].content  # 检索+生成的结果
     # 我不能回答与 MCP 技术实战公开课无关的问题
-    print("进入rag_agent grade_document节点", state)
     if state['generate_times']>2:
-        print("进入rag_agent打分节点,当前生成次数超过最大次数2次，不进行评分改写走自由生成")
         return 'generate_final_answer'
-    print(f"进入rag_agent打分节点,当前生成次数{state["generate_times"]}，"
-          f"改写输入question:{question},context:{ctx}")
     prompt = GRADE_PROMPT.format(question=question,context=ctx)
     print("prompt:", prompt)
     # 第二次调用大模型做第一次调用大模型输出的格式整理,整理成"Relevance score 'yes' or 'no'." 得到检索得到的结果的相关性评估结果
@@ -182,13 +171,10 @@ async def refine_query(state: State):
             recent_user_question_list.append(message.content)
     #将用户近两轮回复按顺序拼接
     recent_user_question_str="\n".join(recent_user_question_list[::-1])
-    print("query refine input:",recent_user_question_str)
     if not recent_user_question_str:
         return {"generate_times": state["generate_times"], "messages": [{"role": "user", "content": "改写出错"}]}
-    print("进入rag agent重写节点:", state)
     prompt = REFINE_PROMPT.format(question=recent_user_question_str)
     resp = await model.ainvoke([{"role": "user", "content": prompt}])
-    print("query_refine_result:",resp)
     return {"generate_times":state["generate_times"],"messages": [{"role": "user", "content": resp.content}]}
 
 # 用检索到的知识生成答案节点
@@ -196,11 +182,8 @@ async def generate_final_answer(state: State):
     # question = state["messages"][0].content
     for message in state["messages"][::-1]:
         if isinstance(message, HumanMessage):
-            print("这是最近一次用户消息")
             question=message.content
             break
-    print("进入rag agent生成回答节点:", state)
-    print("question:", question)
     ctx = state["messages"][-1].content
     prompt = ANSWER_PROMPT.format(question=question, context=ctx)
     resp = await model.ainvoke([{"role": "user", "content": prompt}])
@@ -219,54 +202,5 @@ workflow.add_edge("generate_final_answer", END)
 workflow.add_edge("refine_query", "generate_response")
 rag_agent = workflow.compile(name="rag_agent")
 print("rag Agent构建完成")
-# %%
-# 绘制langGraph流程图
-import matplotlib
-matplotlib.use("Agg")  # 无界面环境下 plt.show() 会一直等待窗口，必须强制非交互后端
-from matplotlib import pyplot as plt
-import matplotlib.image as mpimg
-from io import BytesIO
-compiled_graph = workflow.compile()
-# 打印文本流程图
-graph_png = compiled_graph.get_graph().draw_mermaid_png()
-img = mpimg.imread(BytesIO(graph_png), format='PNG')
-plt.imshow(img)
-plt.axis('off')
-# plt.show()  # Agg 后端无窗口，图形已保存到 ./build_graph.png
-with open("./build_graph.png", "wb") as f:
-    f.write(graph_png)
-# %%
-# 问题示例
-# (1) 从郑州出发，坐高铁到安阳怎么走？
-# (2) 兰州 车程大约2小时到哪里
-# (3) 郑州     出发能去哪里
-# rag_message_list=[]
-# async def chat_with_agent():
-#     print("rag_agent 旅游助手已启动！输入 '退出' 结束对话")
-#     print("=" * 50)
-#     while True:
-#         try:
-#             user_input = input("\n请输入您的问题: ").strip()
-#             if user_input.lower() in ['退出', 'exit', 'quit']:
-#                 print("感谢使用，再见！")
-#                 break
-#             if not user_input:
-#                 continue
-#             print("\n正在处理...")
-#             rag_message_list.extend([{"role": "user", "content": user_input}])
-#             result = await rag_agent.ainvoke({
-#                 "messages": rag_message_list,
-#                 "generate_times": 0
-#             })
-#             response = result.get("messages")[-1].content
-#             print(f"\n助手回答: {response}")
-#             rag_message_list.extend([{"role":"assistant","content": response}])
-#         except KeyboardInterrupt:
-#             print("\n\n对话已中断")
-#             break
-#         except Exception as e:
-#             print(f"\n发生错误: {str(e)}")
-#
-#
-# if __name__ == "__main__":
-#     asyncio.run(chat_with_agent())
+# 流程图不再在 import 阶段绘制（那会联网渲染并写文件）。
+# 需要更新 build_graph.png 时运行：python scripts/draw_graphs.py

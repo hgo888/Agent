@@ -36,6 +36,21 @@ DATASET_DIR = Path(__file__).resolve().parent / "dataset"
 GOLDEN_PATH = DATASET_DIR / "golden.jsonl"
 CONTEXT_DIR = DATASET_DIR / "contexts"
 REPORT_PATH = BASE_DIR / "eval_report.md"
+# 冻结上下文时用来切分多个 chunk 的分隔符，读写两侧必须一致
+CTX_SEP = "\n\n===== 检索结果分隔 =====\n\n"
+
+
+def load_contexts(case_id: str) -> List[str]:
+    """从 contexts/<id>.txt 还原本轮「模型实际看到的 chunk」。
+
+    last_run.json 为了体积不存正文，上下文单独冻结在文件里；回放必须从这里读，
+    否则会拿到空上下文而退回全语料库比对——那样任何数字都能命中，校验就失效了。
+    """
+    p = CONTEXT_DIR / f"{case_id}.txt"
+    if not p.exists():
+        return []
+    text = p.read_text(encoding="utf-8", errors="ignore")
+    return [seg for seg in text.split(CTX_SEP) if seg.strip()]
 
 
 # ---------------------------------------------------------------- 数据集
@@ -105,11 +120,12 @@ async def run_case(core: Any, case: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def judge(case: Dict[str, Any], res: Dict[str, Any]) -> Dict[str, Any]:
+def judge(case: Dict[str, Any], res: Dict[str, Any], use_corpus: bool = True) -> Dict[str, Any]:
+    """use_corpus=False 时只认本轮上下文：上下文缺失就判未接地，而不是拿全库兜底蒙过去。"""
     answer = res["answer"]
     route_ok = res["route"] == case.get("route")
     l0_ok, l0_detail = l0_rules(case, answer)
-    g = grounding.verify(answer, [c["text"] for c in res["contexts"]], use_corpus=True)
+    g = grounding.verify(answer, [c["text"] for c in res["contexts"]], use_corpus=use_corpus)
     drift = drift_ratio(frozen_context(case), "\n\n".join(c["text"] for c in res["contexts"]))
     return {
         "route_ok": route_ok,
@@ -232,7 +248,7 @@ async def cmd_build(core: Any, only: str, limit: int) -> int:
     for i, case in enumerate(picked, 1):
         print(f"[{i}/{len(picked)}] {case['id']} {case['q']}", flush=True)
         res = await run_case(core, case)
-        ctx_text = "\n\n===== 检索结果分隔 =====\n\n".join(c["text"] for c in res["contexts"])
+        ctx_text = CTX_SEP.join(c["text"] for c in res["contexts"])
         ctx_path = CONTEXT_DIR / f"{case['id']}.txt"
         ctx_path.write_text(ctx_text, encoding="utf-8")
         g = grounding.verify(res["answer"], [c["text"] for c in res["contexts"]], use_corpus=True)
@@ -360,23 +376,32 @@ def cmd_replay(strict: bool) -> int:
             by_q[t.get("question", "")] = t
 
     rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]] = []
+    missing: List[str] = []
     for it in prev.get("items", []):
         case = cases.get(it["id"])
         if not case:
             continue
         t = by_q.get(it["q"]) or {}
+        ctx_texts = [c.get("text", "") for c in (t.get("contexts") or []) if isinstance(c, dict)]
+        if not ctx_texts:
+            ctx_texts = load_contexts(it["id"])
+        if not ctx_texts:
+            missing.append(it["id"])
         res = {
             "route": it["route_actual"],
             "answer": it["answer"],
             "elapsed": it["elapsed"],
-            "contexts": t.get("contexts") or [],
+            "contexts": [{"text": s} for s in ctx_texts],
         }
-        rows.append((case, res, judge(case, res)))
+        # 没有上下文就不许查全语料：否则数字必然「命中」，会把幻觉判成通过
+        rows.append((case, res, judge(case, res, use_corpus=bool(ctx_texts))))
 
     text = write_report(rows)
     _dump_run(rows)
     passed = sum(1 for _, _, j in rows if j["ok"])
     print(text)
+    if missing:
+        print(f"[replay] 注意：{len(missing)} 条没有冻结上下文（{', '.join(missing)}），已按「只认上下文」判", flush=True)
     print(f"[replay] 整体 {passed}/{len(rows)}，报告已重写（未调用模型，未花钱）", flush=True)
     if strict and passed < len(rows):
         return 1

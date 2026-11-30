@@ -22,12 +22,6 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-# 必须在导入任何 agent 之前设置：三个 agent 模块在 import 阶段都会绘图，
-# 默认 TkAgg 后端会弹出窗口并一直阻塞，表现为启动卡死
-import matplotlib
-
-matplotlib.use("Agg")
-
 from typing import Any, Dict, Literal
 
 from typing_extensions import Annotated, TypedDict
@@ -38,7 +32,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.graph import END, StateGraph, add_messages
 from pydantic import BaseModel, Field
 
-# 三个智能体（import 顺序靠后，避免上面 matplotlib 设置晚于它们）
+# 三个智能体（import 时会读索引与图谱，首次约 30~60 秒）
 from Naive_RAG.rag_agent import rag_agent
 from GraphRAG.graphrag_agent import graphrag_agent
 from vlm.multi_model_agent import multi_model_agent
@@ -229,7 +223,6 @@ def extract_contexts(messages: list[AnyMessage], history: list[AnyMessage]) -> l
         seen_text.add(text)
         out.append({"tool": getattr(msg, "name", "") or "retriever", "text": text})
     return out
-    return None
 
 
 async def ask_stream(

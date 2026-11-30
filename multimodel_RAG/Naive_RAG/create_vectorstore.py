@@ -2,19 +2,19 @@
 本文件用于创建FAISS向量数据库旅游景点攻略
 """
 #%%
+import os
+import pandas as pd
 from dotenv import load_dotenv
 from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_community.vectorstores import FAISS
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
-from langchain_core.tools.retriever import create_retriever_tool
-import pandas as pd
-import os
-load_dotenv("/root/autodl-tmp/multimodel_RAG/.env")
-#处理csv数据
-import pandas as pd
-travel_dataframe=pd.read_csv("/root/autodl-tmp/multimodel_RAG/datasets/travel_guide.csv",encoding="gbk")
-print(travel_dataframe)
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+# 处理csv数据（GBK 是原始数据实际编码，换 utf-8 会读到乱码且不报错）
+travel_dataframe = pd.read_csv(
+    os.path.join(BASE_DIR, "datasets", "travel_guide.csv"), encoding="gbk"
+)
 #将文档做数据处理,逐列抽取、拼装数据
 #%%
 print(travel_dataframe.columns)
@@ -47,9 +47,7 @@ for dest,trans,accom,attr,food,tip,thoug in zip(destinations,transportations,acc
 
 #将数据集拼装成向量数据库可以接收的列表形式
 whole_data_list=final_transportations+final_accommodations+final_attractions+final_foods+final_tips+final_thoughts
-print(whole_data_list)
-#%%
-print(len(whole_data_list)) #4824条
+print(len(whole_data_list))  # 4824 条 = 804 行 × 6 字段
 #%%
 # ---------------------------------------------------------------------------
 # 将列表数据包装成Document对象
@@ -71,7 +69,6 @@ def create_documents_from_list(data_list, metadata_field="content_type"):
 # 创建Document对象列表
 documents_list = create_documents_from_list(whole_data_list)
 # documents_list=batch_create_faiss_vectorstore(source_dir="/root/autodl-tmp/multimodel_RAG/", save_path="./faiss_traval_db")
-print(documents_list)
 #%%
 # 初始化嵌入模型
 from langchain_community.embeddings import DashScopeEmbeddings
@@ -82,7 +79,7 @@ embeddings = DashScopeEmbeddings(
 #%%
 # 创建向量库并保存到本地
 # 创建向量数据库
-def create_vector_store_from_documents(documents, embeddings, save_path="/root/autodl-tmp/multimodel_RAG/faiss_index"):
+def create_vector_store_from_documents(documents, embeddings, save_path=os.path.join(BASE_DIR, "faiss_index")):
     """从Document列表创建向量数据库并保存"""
     # 如果文档很大，可以分批处理
     vector_store = FAISS.from_documents(
@@ -110,7 +107,7 @@ def load_faiss_vectorstore(load_path):
     print(f"向量库已从 {load_path} 加载")
     return vector_store
 
-vector_store=load_faiss_vectorstore(load_path="/root/autodl-tmp/multimodel_RAG/faiss_index")
+vector_store=load_faiss_vectorstore(load_path=os.path.join(BASE_DIR, "faiss_index"))
 print("向量数据库加载成功:",vector_store)
 #%%
 rag_retriever=vector_store.as_retriever(search_type="similarity_score_threshold",

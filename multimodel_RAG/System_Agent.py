@@ -20,33 +20,15 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-# 必须在导入核心之前：核心会在 import 阶段加载三个 agent 模块，其中的绘图层
-# 在默认 TkAgg 后端下会弹窗并阻塞流程
-import matplotlib
-
-matplotlib.use("Agg")
-
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 
 from evalkit import grounding
 from evalkit import trace as trace_store
 from system_core import ROUTE_META, ask_stream, compiled_workflow
 
-print("总智能体流程:", compiled_workflow)
-
-# 绘制流程图（不弹窗，只落盘）
-from matplotlib import pyplot as plt
-import matplotlib.image as mpimg
-from io import BytesIO
-
-graph_png = compiled_workflow.get_graph().draw_mermaid_png()
-img = mpimg.imread(BytesIO(graph_png), format="PNG")
-plt.imshow(img)
-plt.axis("off")
-# plt.show()  # Agg 后端没有窗口，图形已保存到 ./build_system_graph.png
-with open(os.path.join(BASE_DIR, "build_system_graph.png"), "wb") as f:
-    f.write(graph_png)
-
+# 流程图不再在 import 阶段绘制。需要更新 build_system_graph.png 时运行：
+#   python scripts/draw_graphs.py
+_ = compiled_workflow  # 供调试时 from System_Agent import compiled_workflow 使用
 
 messages_list = []  # 历史对话记忆（生产环境应落库）
 

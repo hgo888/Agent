@@ -146,13 +146,6 @@ def load_feedback(limit: Optional[int] = None) -> List[Dict[str, Any]]:
     return _read_jsonl(FEEDBACK_PATH, limit)
 
 
-def get_trace(request_id: str) -> Optional[Dict[str, Any]]:
-    for row in reversed(load_traces()):
-        if row.get("request_id") == request_id:
-            return row
-    return None
-
-
 # ---------------------------------------------------------------- 行为信号
 def _similar(a: str, b: str) -> float:
     return SequenceMatcher(None, a or "", b or "").ratio()
