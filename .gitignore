@@ -58,6 +58,9 @@ desktop.ini
 *.pdf
 *.zip
 *.7z
+
+# 解压出来的数据集同样不入库：160MB 图片 + 2MB 文本都能从 datasets.zip 重建
+multimodel_RAG/datasets/
 *.tar.gz
 
 # ---------- 前端 ----------
