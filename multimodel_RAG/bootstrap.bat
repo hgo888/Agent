@@ -65,7 +65,7 @@ if errorlevel 1 (
 echo [..] pip is available:
 "%VPY%" -m pip --version
 echo.
-echo [..] Installing 183 pinned packages from requirements.lock.txt
+echo [..] Installing 185 pinned packages from requirements.lock.txt
 echo      Mirror: tsinghua. Takes 5-15 min. Do NOT close this window.
 echo.
 "%VPY%" -m pip install -r requirements.lock.txt -i https://pypi.tuna.tsinghua.edu.cn/simple --progress-bar off --timeout 60

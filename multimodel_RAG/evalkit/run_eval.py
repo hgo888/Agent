@@ -84,8 +84,22 @@ def frozen_context(case: Dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------- 判定
+# 正确拒答的说法不止「我不知道」。只认关键词会把「我只回答旅游相关问题，
+# 这个帮不上忙」判成失败——拒答要成为一等公民，判据也得认得出它。
+_REFUSAL_PATTERNS = (
+    "不知道", "无法回答", "查不到", "没有覆盖", "不相关", "抱歉",
+    "只回答旅游", "帮不上忙", "不属于旅游", "不是旅游", "不在我的范围",
+)
+
+
+def is_refusal_answer(answer: str) -> bool:
+    return any(m in (answer or "") for m in _REFUSAL_PATTERNS)
+
+
 def l0_rules(case: Dict[str, Any], answer: str) -> Tuple[bool, str]:
     hits = [k for k in case.get("expect_any", []) if k and k in answer]
+    if not hits and case.get("should_escalate") and is_refusal_answer(answer):
+        hits = ["(语义拒答)"]
     bad = [k for k in case.get("forbid", []) if k and k in answer]
     detail: List[str] = []
     if not hits:
@@ -114,9 +128,14 @@ async def run_case(core: Any, case: Dict[str, Any]) -> Dict[str, Any]:
     answer = capture.get("answer") or ""
     return {
         "route": capture.get("route") or "",
+        "route_reason": capture.get("route_reason") or "",
         "answer": answer,
         "contexts": contexts,
         "elapsed": round(time.time() - started, 1),
+        "rounds": int(capture.get("rounds") or 0),
+        "tokens": capture.get("tokens") or {},
+        "tools": capture.get("tools") or [],
+        "failures": int(capture.get("failures") or 0),
     }
 
 
@@ -175,6 +194,12 @@ def write_report(rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]
         f"| L1 接地 | {l1_pass}/{len(grounded)} | 只统计含数字断言的 {len(grounded)} 条 |",
         f"| **整体** | **{overall}/{total}** | 三层全过 |",
         "",
+        "| 成本 | 数值 | 说明 |",
+        "|---|---|---|",
+        f"| 平均轮次 | {sum(r.get('rounds',0) for _,r,_ in rows)/max(total,1):.2f} | >1 说明模型在分多步决策 |",
+        f"| 平均 token | {sum((r.get('tokens') or {}).get('total',0) for _,r,_ in rows)/max(total,1):.0f} | 输入+输出，按官方 usage 统计 |",
+        f"| 平均耗时 | {sum(r.get('elapsed',0) for _,r,_ in rows)/max(total,1):.1f}s | 端到端，含检索 |",
+        "",
     ]
 
     route_fails = sum(1 for _, _, j in rows if not j["route_ok"])
@@ -198,8 +223,8 @@ def write_report(rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]
         "> L1 列：`✅` 事实型数字全部有出处；`✅ -2建议` 表示另有 2 条**建议型**数字原文未出现（不计失败）；"
         "`➖` 表示答案不含可校验的数字。",
         "",
-        "| ID | 类型 | 问题 | 期望路由 | 实际 | 路由 | L0 | L1 | 耗时 | 漂移 | 备注 |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| ID | 类型 | 问题 | 期望路由 | 实际 | 路由 | L0 | L1 | 轮次 | tok | 耗时 | 漂移 | 备注 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for case, res, j in rows:
         note = j["l0_detail"] or j["grounding"]["note"]
@@ -209,6 +234,7 @@ def write_report(rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]
         lines.append(
             f"| {case['id']} | {case.get('kind','')} | {q} | {case.get('route','')} | "
             f"{res['route']} | {mark(j,'route')} | {mark(j,'l0')} | {mark(j,'l1')} | "
+            f"{res.get('rounds', 0)} | {(res.get('tokens') or {}).get('total', 0)} | "
             f"{res['elapsed']:.1f}s | {drift} | {note} |"
         )
 
@@ -219,7 +245,12 @@ def write_report(rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]
     else:
         for case, res, j in fails:
             lines.append(f"### {case['id']} {case['q']}")
-            lines.append(f"- 路由：期望 `{case.get('route')}`，实际 `{res['route']}`")
+            lines.append(f"- 路由：期望 `{case.get('route')}`，实际 `{res['route']}`（{res.get('route_reason','')}）")
+            if res.get("tools"):
+                chain = " → ".join(
+                    f"{t.get('tool')}{'✓' if t.get('ok') else '✗'}" for t in res["tools"]
+                )
+                lines.append(f"- 工具链：{chain}")
             if not j["l0_ok"]:
                 lines.append(f"- L0：{j['l0_detail']}")
             if not j["grounding"]["ok"]:
@@ -301,6 +332,12 @@ def _dump_run(rows: List[Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]])
                 "route_expect": c.get("route", ""),
                 "route_actual": r["route"],
                 "elapsed": r["elapsed"],
+                "rounds": r.get("rounds", 0),
+                "tokens": r.get("tokens") or {},
+                "tools": [
+                    {"tool": t.get("tool"), "ok": t.get("ok"), "code": t.get("code")}
+                    for t in (r.get("tools") or [])
+                ],
                 "answer": r["answer"][:2000],
                 "l0_ok": j["l0_ok"],
                 "l0_detail": j["l0_detail"],
@@ -391,6 +428,9 @@ def cmd_replay(strict: bool) -> int:
             "route": it["route_actual"],
             "answer": it["answer"],
             "elapsed": it["elapsed"],
+            "rounds": it.get("rounds", 0),
+            "tokens": it.get("tokens") or {},
+            "tools": it.get("tools") or [],
             "contexts": [{"text": s} for s in ctx_texts],
         }
         # 没有上下文就不许查全语料：否则数字必然「命中」，会把幻觉判成通过
@@ -452,14 +492,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.behavior:
         return cmd_behavior()
 
-    import matplotlib
-
-    matplotlib.use("Agg")
     import system_core
 
-    if args.build:
-        return asyncio.run(cmd_build(system_core, args.only, args.limit))
-    return asyncio.run(cmd_eval(system_core, args.only, args.limit, args.strict))
+    async def _run() -> int:
+        try:
+            if args.build:
+                return await cmd_build(system_core, args.only, args.limit)
+            return await cmd_eval(system_core, args.only, args.limit, args.strict)
+        finally:
+            # 不关 aiosqlite 连接，进程会在报告打印完后挂住不退出
+            await system_core.shutdown()
+
+    return asyncio.run(_run())
 
 
 if __name__ == "__main__":

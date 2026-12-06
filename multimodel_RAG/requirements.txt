@@ -3,6 +3,8 @@ langgraph-cli[inmem]
 pydantic
 python-dotenv
 langgraph
+langgraph-checkpoint-sqlite>=3.1
+aioisqlite
 langchain-core
 langchain-deepseek
 langsmith

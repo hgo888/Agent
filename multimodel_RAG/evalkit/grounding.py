@@ -251,9 +251,12 @@ def corpus_index(root: Path = BASE_DIR) -> set:
 # ---------------------------------------------------------------- 主判定
 # 建议语境词：出现在断言附近时，这条数字更像「玩两天更从容」的建议，而非事实
 ADVICE_WORDS = (
-    "建议", "推荐", "可以", "够用", "足够", "适合", "安排", "最好", "不妨",
+    "建议", "推荐", "可以", "够用", "足够", "够", "适合", "安排", "最好", "不妨",
     "从容", "差不多", "为宜", "之内", "以内",
 )
+# 「我查了两次」「再试一次」是过程叙述，不是关于世界的事实断言。
+# 把它算成未接地会冤枉模型，也会让报告里出现莫名其妙的失败。
+NARRATION_RE = re.compile(r"(我|我们|已|又|再|查|试|调用|重试|检索)")
 ADVICE_WINDOW = 14
 
 
@@ -299,10 +302,13 @@ def verify(
             continue
         c.status = "unsupported"
         window = norm[max(0, c.start - ADVICE_WINDOW) : c.end + ADVICE_WINDOW]
+        if c.family == "次" and NARRATION_RE.search(window):
+            c.status = "narration"   # 过程叙述：保留明细，但不计入失败分母
+            continue
         c.advice = any(w in window for w in ADVICE_WORDS)
         (advice_bad if c.advice else bad).append(c)
 
-    total = len(claims)
+    total = len([c for c in claims if c.status != "narration"])
     # 区间两端共享语境：「7～10天」里 7 旁边有「建议」，10 也应算建议型
     for left, right in zip(claims, claims[1:]):
         if left.status != "unsupported" or right.status != "unsupported":

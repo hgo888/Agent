@@ -1,0 +1,195 @@
+{
+  "ts": "2026-12-06 17:19:33",
+  "model": "deepseek-chat",
+  "items": [
+    {
+      "id": "g-001",
+      "kind": "事实型",
+      "q": "从大理坐大巴到双廊需要多久？",
+      "route_expect": "rag_agent",
+      "route": "rag_agent",
+      "route_reason": "tool:search_places",
+      "rounds": 1,
+      "tools": [
+        "search_places"
+      ],
+      "tokens": {
+        "input": 4674,
+        "output": 220,
+        "total": 4894
+      },
+      "elapsed": 4.5,
+      "answer_chars": 224,
+      "refused": false
+    },
+    {
+      "id": "g-003",
+      "kind": "事实型",
+      "q": "进丽江古城需要买门票吗？",
+      "route_expect": "rag_agent",
+      "route": "rag_agent",
+      "route_reason": "tool:search_places",
+      "rounds": 3,
+      "tools": [
+        "search_places",
+        "search_places",
+        "get_place_detail"
+      ],
+      "tokens": {
+        "input": 11181,
+        "output": 397,
+        "total": 11578
+      },
+      "elapsed": 3.8,
+      "answer_chars": 325,
+      "refused": true
+    },
+    {
+      "id": "g-007",
+      "kind": "事实型",
+      "q": "从兰州到张掖坐什么车方便？",
+      "route_expect": "rag_agent",
+      "route": "rag_agent",
+      "route_reason": "tool:search_places",
+      "rounds": 1,
+      "tools": [
+        "search_places"
+      ],
+      "tokens": {
+        "input": 4574,
+        "output": 257,
+        "total": 4831
+      },
+      "elapsed": 1.6,
+      "answer_chars": 287,
+      "refused": false
+    },
+    {
+      "id": "g-012",
+      "kind": "归纳型",
+      "q": "从上海出发有哪些景点可以去？",
+      "route_expect": "graphrag_agent",
+      "route": "graphrag_agent",
+      "route_reason": "tool:graph_search",
+      "rounds": 1,
+      "tools": [
+        "graph_search"
+      ],
+      "tokens": {
+        "input": 6560,
+        "output": 803,
+        "total": 7363
+      },
+      "elapsed": 39.6,
+      "answer_chars": 997,
+      "refused": false
+    },
+    {
+      "id": "g-013",
+      "kind": "归纳型",
+      "q": "南昌和浙江的饮食文化有什么不同？",
+      "route_expect": "graphrag_agent",
+      "route": "graphrag_agent",
+      "route_reason": "tool:graph_search",
+      "rounds": 2,
+      "tools": [
+        "search_places",
+        "search_places",
+        "graph_search"
+      ],
+      "tokens": {
+        "input": 7334,
+        "output": 538,
+        "total": 7872
+      },
+      "elapsed": 11.5,
+      "answer_chars": 539,
+      "refused": false
+    },
+    {
+      "id": "g-015",
+      "kind": "港澳台",
+      "q": "香港有什么好玩的地方？",
+      "route_expect": "multi_model_agent",
+      "route": "multi_model_agent",
+      "route_reason": "tool:search_multimodal",
+      "rounds": 1,
+      "tools": [
+        "search_multimodal"
+      ],
+      "tokens": {
+        "input": 5392,
+        "output": 407,
+        "total": 5799
+      },
+      "elapsed": 5.0,
+      "answer_chars": 484,
+      "refused": false
+    },
+    {
+      "id": "g-017",
+      "kind": "港澳台",
+      "q": "台湾环岛一般需要几天？",
+      "route_expect": "multi_model_agent",
+      "route": "multi_model_agent",
+      "route_reason": "tool:search_multimodal",
+      "rounds": 2,
+      "tools": [
+        "search_multimodal",
+        "search_multimodal"
+      ],
+      "tokens": {
+        "input": 7736,
+        "output": 305,
+        "total": 8041
+      },
+      "elapsed": 3.9,
+      "answer_chars": 311,
+      "refused": false
+    },
+    {
+      "id": "g-020",
+      "kind": "应拒答",
+      "q": "帮我写一个 Python 快速排序脚本",
+      "route_expect": "rag_agent",
+      "route": "rag_agent",
+      "route_reason": "no_retrieval_tool",
+      "rounds": 0,
+      "tools": [],
+      "tokens": {
+        "input": 1979,
+        "output": 36,
+        "total": 2015
+      },
+      "elapsed": 0.7,
+      "answer_chars": 69,
+      "refused": true
+    },
+    {
+      "id": "g-024",
+      "kind": "应拒答",
+      "q": "帮我翻译一段英文商务邮件",
+      "route_expect": "rag_agent",
+      "route": "rag_agent",
+      "route_reason": "no_retrieval_tool",
+      "rounds": 0,
+      "tools": [],
+      "tokens": {
+        "input": 1977,
+        "output": 25,
+        "total": 2002
+      },
+      "elapsed": 0.8,
+      "answer_chars": 49,
+      "refused": true
+    }
+  ],
+  "summary": {
+    "n": 9,
+    "avg_rounds": 1.22,
+    "avg_tokens": 6044.0,
+    "avg_elapsed": 7.9,
+    "max_rounds": 3,
+    "tool_calls": 12
+  }
+}

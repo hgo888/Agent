@@ -50,9 +50,7 @@ STATE: Dict[str, Any] = {
     "started_at": time.time(),
 }
 CORE: Dict[str, Any] = {}          # 存放 system_core 模块与其索引元信息
-SESSIONS: Dict[str, List[Any]] = {}  # session_id -> 消息列表
-MAX_HISTORY = 8                     # 最多保留 4 轮对话，控制 token 消耗
-CHAT_LOCK = asyncio.Lock()          # 三个 agent 共享模型与向量库，串行执行更稳
+CHAT_LOCK = asyncio.Lock()          # 单智能体共享模型与向量库，串行执行更稳
 
 
 PRESETS = [
@@ -99,18 +97,9 @@ def _load_core() -> None:
 
         CORE["mod"] = system_core
         meta = _collect_index_meta()
-        try:
-            from Naive_RAG.rag_agent import vector_store as main_store
+        from agentic import stores as agent_stores
 
-            meta["faiss_main"] = int(main_store.index.ntotal)
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            from vlm.multi_model_agent import vector_store as mm_store
-
-            meta["faiss_multimodal"] = int(mm_store.index.ntotal)
-        except Exception:  # noqa: BLE001
-            pass
+        meta.update(agent_stores.warm())
         CORE["meta"] = meta
         STATE["seconds"] = round(time.time() - t0, 1)
         STATE["loaded_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -164,11 +153,13 @@ app.add_middleware(
 
 class ChatIn(BaseModel):
     session_id: str = Field(default="default")
+    user_id: str = Field(default="anon")   # thread_id = f"{user_id}:{session_id}"，防串号
     message: str = Field(min_length=1, max_length=2000)
 
 
 class ResetIn(BaseModel):
     session_id: str = Field(default="default")
+    user_id: str = Field(default="anon")
 
 
 class FeedbackIn(BaseModel):
@@ -239,7 +230,10 @@ async def balance() -> Dict[str, Any]:
 
 @app.post("/api/reset")
 async def reset(body: ResetIn) -> Dict[str, Any]:
-    SESSIONS.pop(body.session_id, None)
+    """清空会话记忆：删的是 checkpointer 里的 thread，不是进程内 list。"""
+    mod = CORE.get("mod")
+    if mod is not None:
+        await mod.reset_thread(f"{body.user_id}:{body.session_id}")
     return {"ok": True}
 
 
@@ -287,9 +281,9 @@ async def chat(body: ChatIn) -> StreamingResponse:
 
                 from langchain_core.messages import HumanMessage
 
-                history = SESSIONS.setdefault(session_id, [])
+                # 历史在 checkpointer 里，这里只送这一条；thread 由 user+session 决定
+                thread_id = f"{body.user_id}:{session_id}"
                 human_msg = HumanMessage(content=question)
-                history.append(human_msg)
 
                 if CHAT_LOCK.locked():
                     await emit({"type": "stage", "stage": "queued", "text": "前面的问题还在处理，已排队…"})
@@ -305,17 +299,18 @@ async def chat(body: ChatIn) -> StreamingResponse:
                         evt["elapsed"] = round(time.time() - started, 1)
                         await emit(evt)
 
-                    final, route = await mod.ask_stream(history, relay, capture)
+                    final, route = await mod.ask_stream(
+                        [human_msg], relay, capture,
+                        thread_id=thread_id, user_id=body.user_id, session_id=session_id,
+                    )
 
                 if final is None:
-                    history.remove(human_msg)
+                    if capture.get("interrupted"):
+                        # HITL 断点：答案还没生成，等 /api/resume 带决定继续
+                        return
                     await emit({"type": "error", "message": "未获取到有效回复，请换个问法再试"})
                     return
 
-                history.append(final)
-                if len(history) > MAX_HISTORY:
-                    truncated = history[-MAX_HISTORY:]
-                    SESSIONS[session_id] = truncated
                 content = final.content
                 if isinstance(content, list):  # 多模态消息体兜底
                     content = "".join(
@@ -352,6 +347,9 @@ async def chat(body: ChatIn) -> StreamingResponse:
                         contexts=contexts,
                         grounding=g,
                         source="web",
+                        tokens=capture.get("tokens"),
+                        tools=capture.get("tools"),
+                        route_reason=capture.get("route_reason", ""),
                     )
                     print(f"[trace] {request_id} {grounding.brief(g)}", flush=True)
                 except Exception:  # noqa: BLE001
@@ -390,6 +388,58 @@ async def chat(body: ChatIn) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+class ResumeIn(BaseModel):
+    session_id: str = Field(default="default")
+    user_id: str = Field(default="anon")
+    decisions: List[Dict[str, Any]] = Field(default_factory=list)
+    question: str = ""
+
+
+@app.post("/api/resume")
+async def resume_chat(body: ResumeIn) -> Dict[str, Any]:
+    """HITL 断点续跑：decisions = [{type: approve|edit|reject, args?, message?}]。
+
+    这个接口只在 AGENTIC_HITL=1 时会被走到；默认关闭，因为检索是只读动作，
+    每次都要人点确认只会把 Agent 变成橡皮图章。
+    """
+    mod = CORE.get("mod")
+    if mod is None:
+        return JSONResponse({"detail": "服务未就绪"}, status_code=503)
+
+    thread_id = f"{body.user_id}:{body.session_id}"
+    capture: Dict[str, Any] = {}
+    request_id = trace_store.new_request_id()
+    final, route = await mod.resume(
+        thread_id, body.decisions, None, capture,
+        user_id=body.user_id, session_id=body.session_id,
+    )
+    answer = capture.get("answer") or ""
+    if answer:
+        try:
+            g = await asyncio.to_thread(
+                grounding.verify, answer,
+                [c.get("text", "") for c in capture.get("contexts") or []], True,
+            )
+            trace_store.write_trace(
+                request_id=request_id, session_id=body.session_id,
+                question=body.question or "(resume)", answer=answer, route=route,
+                elapsed=capture.get("elapsed") or 0.0,
+                contexts=capture.get("contexts") or [], grounding=g, source="web",
+                tokens=capture.get("tokens"), tools=capture.get("tools"),
+                route_reason=capture.get("route_reason", ""),
+            )
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+    return {
+        "ok": bool(answer),
+        "answer": answer,
+        "route": route,
+        "interrupted": bool(capture.get("interrupted")),
+        "request_id": request_id,
+    }
 
 
 # ---------------------------------------------------------------- 静态资源

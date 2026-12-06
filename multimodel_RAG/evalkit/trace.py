@@ -90,6 +90,9 @@ def write_trace(
     contexts: Optional[List[Dict[str, Any]]] = None,
     grounding: Optional[Dict[str, Any]] = None,
     source: str = "web",
+    tokens: Optional[Dict[str, Any]] = None,
+    tools: Optional[List[Dict[str, Any]]] = None,
+    route_reason: str = "",
 ) -> Dict[str, Any]:
     """落一行 trace。上下文与答案做长度截断，避免日志无限膨胀。"""
     record = {
@@ -99,7 +102,20 @@ def write_trace(
         "source": source,
         "question": question,
         "route": route,
+        "route_reason": route_reason,
         "elapsed": round(float(elapsed), 2),
+        "tokens": tokens or {},
+        "tools": [
+            {
+                "seq": t.get("seq"),
+                "tool": t.get("tool", ""),
+                "ok": bool(t.get("ok", True)),
+                "code": t.get("code", ""),
+                "chars": t.get("chars", 0),
+                "elapsed": t.get("elapsed", 0),
+            }
+            for t in (tools or [])
+        ],
         "answer": (answer or "")[:MAX_ANSWER_CHARS],
         "answer_chars": len(answer or ""),
         "contexts": [

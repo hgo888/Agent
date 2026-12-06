@@ -7,15 +7,20 @@
 
 ## 1. 这套东西是什么
 
-一个旅游咨询系统，用户提问后由 `router` 判断该交给哪个智能体回答：
+一个旅游咨询系统。**第 2 周已从「三套固定管线 + 前置路由」改成单个 Agentic 智能体**：
+模型自己决定查哪个库、查几次、什么时候停；下面的 `route` 只是「实际调了哪个工具」的标签，
+不再有一个先跑的分类器。
 
-| 智能体 | 检索方式 | 负责范围 | 单次耗时 |
+| 通道（标签） | 背后的工具 | 负责范围 | 单次耗时 |
 |---|---|---|---|
-| `rag_agent` | Faiss 向量库（4824 条切片） | 大陆旅游咨询 | 5~10 秒 |
-| `multi_model_agent` | Faiss 向量库（363 条，图文混排） | 港澳台旅游 | 10~20 秒 |
-| `graphrag_agent` | 知识图谱 + 社区报告 | 需要跨章节归纳的问题 | 60~90 秒 |
+| `rag_agent` | `search_places` / `get_place_detail` | 大陆事实型咨询 | 3~6 秒 |
+| `multi_model_agent` | `search_multimodal` | 港澳台、图文内容 | 4~8 秒 |
+| `graphrag_agent` | `graph_search` | 跨城市比较、主题归纳 | 20~40 秒 |
 
-入口有两个，走的是同一套路由逻辑（`system_core.py`）：
+工具共 7 个：上表三个检索入口，加 `check_constraints`（行程硬校验）、
+`get_user_preference` / `remember_preference`（偏好记忆）、`get_place_detail`（按需取原文）。
+
+入口有两个，走的是同一个智能体（`agentic/`，`system_core.py` 只做兼容转发）：
 
 | 入口 | 形态 | 启动方式 |
 |---|---|---|
@@ -47,11 +52,23 @@ QWEN_API_KEY=sk-xxxxxxxx
 
 ## 3. 首次运行 / 环境重建
 
-**双击 `bootstrap.bat`**，它会依次做：找 Python 3.12 → 建 `.venv312` → 按锁文件装 183 个包 → 打 graphrag 补丁 → 跑自检。
+**双击 `bootstrap.bat`**，它会依次做：找 Python 3.12 → 建 `.venv312` → 按锁文件装 185 个包 → 打 graphrag 补丁 → 跑自检。
 
 约 5~15 分钟（看网速），中途别关窗口。看到 `Environment ready` 就成了。
 
 > 想彻底重建：先删掉 `.venv312` 整个目录，再双击 `bootstrap.bat`。
+
+---
+
+## 3.5 新增的三个运维动作
+
+| 动作 | 怎么做 | 说明 |
+|---|---|---|
+| 清空某个会话的记忆 | 网页左侧「新会话」/ `POST /api/reset`；CLI 输入 `reset` | 删的是 SQLite 检查点里的 thread，不是进程内数组 |
+| 跑 Agentic 自检 | `.venv312\Scripts\python.exe scripts/agentic_selfcheck.py` | 35 项，不花钱，秒级：工具契约、守卫、上下文折叠、失败降级、多租户隔离、HITL |
+| 打开人工确认（HITL） | 启动前设 `AGENTIC_HITL=1` | 只拦截 `remember_preference`（写记忆有副作用）；检索是只读的，不打断 |
+
+会话历史落在 `logs/agent_state.db`；清库直接删这个文件即可（会自动重建）。
 
 ---
 
