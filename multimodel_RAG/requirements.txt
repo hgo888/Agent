@@ -4,7 +4,7 @@ pydantic
 python-dotenv
 langgraph
 langgraph-checkpoint-sqlite>=3.1
-aioisqlite
+aiosqlite
 langchain-core
 langchain-deepseek
 langsmith
