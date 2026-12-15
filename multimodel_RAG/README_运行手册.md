@@ -78,7 +78,7 @@ QWEN_API_KEY=sk-xxxxxxxx
 
 **双击 `start_web.bat`**，会自动开浏览器到 `http://127.0.0.1:8000`。
 
-界面里能看到：本次路由命中了哪个智能体（彩色徽章）、检索引擎、耗时、知识库规模、DeepSeek 余额。首次打开约 40~90 秒是在加载知识库，页面顶部状态点变绿即可提问。
+界面里能看到：本次路由命中了哪个智能体（彩色徽章）、检索引擎、耗时、知识库规模、DeepSeek 余额。首次打开约 10 秒是在加载知识库（实测 9.8 秒），页面顶部状态点变绿即可提问。
 
 命令行等价写法：
 
@@ -108,7 +108,7 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 
 不需要设任何环境变量，也不需要图形库：流程图已改为按需生成（`python scripts/draw_graphs.py`），启动路径不再 import matplotlib。
 
-启动约 **30~60 秒**（要加载图谱与两个向量库；不再联网渲染流程图），期间没有输出是正常的。出现下面这行就可以提问：
+启动约 **10 秒**（要加载图谱与两个向量库；不再联网渲染流程图），期间没有输出是正常的。出现下面这行就可以提问：
 
 ```
 请输入本轮问题（输入 'exit' 退出）:
@@ -124,10 +124,10 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 .venv312\Scripts\python.exe scripts\selfcheck.py
 ```
 
-检查 24 项：Python 版本、5 个关键依赖版本、import 无绘图副作用、流程图脚本在位、graphrag 补丁在位、两个 Faiss 索引条数、5 个 parquet 行数、3 个 LanceDB 表、两个 Key、余额。
+检查 23 项：Python 版本、5 个关键依赖版本、import 无绘图副作用、流程图脚本在位、graphrag 补丁在位、两个 Faiss 索引条数、5 个 parquet 行数、3 个 LanceDB 表、两个 Key、余额。
 
 - `[PASS]` / `[WARN]` / `[FAIL]`，退出码 0 表示无 FAIL
-- 加 `--offline` 跳过余额查询，加 `--deep` 额外真实 import 三个 agent（慢 30~60 秒）
+- 加 `--offline` 跳过余额查询，加 `--deep` 额外真实 import 三个旧管线模块（慢 30~60 秒）
 
 ### 回归（约 ¥1，2~4 分钟）
 
@@ -170,7 +170,7 @@ cd /d "C:\Users\hu\Desktop\AI应用\【LangGraph+Agentic多模态RAG系统实战
 |---|---|---|
 | 从大理坐大巴到双廊需要多久？ | `rag_agent` | 5~10s |
 | 到了之后住哪里？（多轮追问） | `rag_agent` | 5~10s |
-| 从上海出发有哪些景点可以去？ | `graphrag_agent` | 60~90s |
+| 从上海出发有哪些景点可以去？ | `graphrag_agent` | 20~40s |
 | 香港有什么好玩的地方？ | `multi_model_agent` | 10~20s |
 
 回答前会打印一行 `res: rag_method='xxx'`，这就是路由结果。
@@ -204,25 +204,34 @@ multimodel_RAG/
 ├─ System_Agent.py            终端入口
 ├─ run.bat                    终端启动
 ├─ server.py                  Web 后端（FastAPI + SSE）
-├─ system_core.py             路由与三个智能体的编排（两个入口共用）
+├─ system_core.py             兼容转发层（re-export agentic/agent.py，两个入口共用）
 ├─ start_web.bat              网页界面启动
 ├─ web/                       Vue 3 前端源码
 │  ├─ src/App.vue             主界面
 │  ├─ src/components/         消息气泡、侧栏
 │  └─ dist/                   构建产物（FastAPI 托管这个目录）
 ├─ bootstrap.bat              环境重建（纯 ASCII，勿加中文）
-├─ requirements.lock.txt      实际跑通的 183 个精确版本 ← 重建用这个
+├─ requirements.lock.txt      实际跑通的 185 个精确版本 ← 重建用这个
 ├─ requirements.txt           课程原始清单（含装不上的 olmocr[gpu] 等，仅存档）
 ├─ patches/                   graphrag 的 DeepSeek 补丁（含说明与脚本）
+├─ agentic/                   第 2 周新增的单智能体实现
+│  ├─ agent.py                create_agent 装配、流式问答、断点恢复
+│  ├─ tools.py                7 个工具（检索 / 详情 / 约束校验 / 偏好记忆）
+│  ├─ middleware.py           ToolGuard / ContextBudget / FailureBudget
+│  ├─ state.py                AgenticState / AgentContext / RunContext
+│  ├─ catalog.py              CSV 目录层（item_id 反解、目的地识别）
+│  └─ stores.py               索引懒加载（Faiss / 多模态 / GraphRAG）
 ├─ scripts/
 │  ├─ selfcheck.py            环境自检
-│  └─ regression.py           四路回归（只看路由，不看答案对错）
+│  ├─ agentic_selfcheck.py    Agentic 自检（35 项）
+│  ├─ measure_agentic.py      轮次 / token / 耗时抽样度量
+│  └─ regression.py           四路回归（只看通道，不看答案对错）
 ├─ evalkit/                   答案对错的裁判（L0 规则 + L1 接地 + 行为信号）
 │  ├─ grounding.py            数字断言回查原文
 │  ├─ trace.py                trace 落盘与行为统计
 │  ├─ run_eval.py             golden set 跑批
 │  └─ dataset/                24 条用例 + 冻结上下文快照
-├─ logs/                      traces.jsonl / feedback.jsonl（线上数据，不入库）
+├─ logs/                      traces.jsonl / feedback.jsonl / agent_state.db（线上数据与断点，不入库）
 ├─ eval_report.md             最近一次评估报告
 ├─ faiss_index/               主向量库（4824 条）
 ├─ vlm/result_markdown/       多模态向量库（363 条）
@@ -238,8 +247,8 @@ multimodel_RAG/
 
 ## 9. 已知限制
 
-1. **网页界面不持久化** —— 会话记忆存在服务端内存，刷新页面或重启服务即清空；单用户串行处理（同时提问会排队）。
-2. **不是逐字流式** —— 三个智能体内部用的是 `ainvoke`，拿不到 token 流。界面上的进度是真实的阶段事件（路由 → 检索引擎），答案到达后在浏览器端做打字动画。
+1. **并发是串行的** —— 会话历史已持久化到 SQLite 检查点（`logs/agent_state.db`），刷新页面或重启服务不丢；`thread_id = user_id:session_id` 做隔离。但单智能体共享模型与向量库，同时提问会排队（SSE 会提示「已排队」）。
+2. **不是逐字流式** —— 智能体用 `astream(stream_mode="updates")`，拿不到 token 级流。界面上的进度是真实的阶段事件（检索工具调用 → 通道），答案到达后在浏览器端做打字动画。
 3. **成本** —— GraphRAG 一问几十次模型调用，约 ¥0.5~1；另两路每次几分钱。余额低于 ¥5 时 selfcheck 会告警。
 4. **补丁在 site-packages** —— 重装/升级 graphrag 后必须重打（`patches/apply_patches.py`）。
 5. **索引已固化** —— 换了 `input/` 里的语料要重建：`graphrag index --root GraphRAG/tourist_graphrag`，约 30 分钟 / ¥6.7。

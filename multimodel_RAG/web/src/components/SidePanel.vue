@@ -89,7 +89,7 @@ const fmt = (n) => (n === undefined || n === null ? '—' : Number(n).toLocaleSt
     </div>
 
     <div class="side-foot">
-      三条检索路径由中心化路由器自动分配，回答中的徽章显示本次实际调用的智能体。
+      三条检索通道由工具调用自动选择，回答中的徽章显示本次实际调用的通道。
     </div>
   </aside>
 </template>

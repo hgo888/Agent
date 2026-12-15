@@ -89,7 +89,7 @@ def _collect_index_meta() -> Dict[str, Any]:
 
 
 def _load_core() -> None:
-    """后台线程加载知识库（约 60~90 秒），不阻塞服务启动。"""
+    """后台线程加载知识库（约 10 秒），不阻塞服务启动。"""
     t0 = time.time()
     STATE["status"] = "loading"
     try:

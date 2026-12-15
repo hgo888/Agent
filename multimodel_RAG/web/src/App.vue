@@ -365,10 +365,10 @@ onBeforeUnmount(() => {
         <div class="stream-inner">
           <div v-if="!messages.length" class="welcome">
             <span class="welcome-kicker">Agentic Multi-modal RAG</span>
-            <h1>问一句，三位专家接力作答</h1>
+            <h1>问一句，一个智能体按需调用工具</h1>
             <p>
-              中心化路由器会先判断问题性质，再分派给对应智能体：向量检索负责事实，
-              知识图谱负责归纳，多模态检索负责港澳台。
+              模型自己决定查哪个库、查几次：向量检索负责事实，知识图谱负责归纳，
+              多模态检索负责港澳台；下方徽章只是本次实际调用的工具通道。
             </p>
 
             <div class="flow">
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="hint-line">
             <span>Enter 发送 · Shift + Enter 换行</span>
-            <span v-if="busy">智能体处理中，GraphRAG 路径约需 60~90 秒</span>
+            <span v-if="busy">智能体处理中，GraphRAG 路径约需 20~40 秒</span>
             <span v-else>同一会话内支持多轮追问</span>
           </div>
         </div>

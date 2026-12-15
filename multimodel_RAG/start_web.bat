@@ -28,7 +28,7 @@ if not exist "%~dp0web\dist\index.html" (
 )
 
 echo [..] Server:  http://127.0.0.1:8000
-echo [..] First load takes 60-90 seconds (knowledge base warm-up).
+echo [..] First load takes about 10 seconds (knowledge base warm-up).
 echo [..] Press CTRL+C to stop.
 echo.
 

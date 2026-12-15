@@ -9,7 +9,7 @@
 ----
     python scripts/selfcheck.py             # 全量自检（含余额查询）
     python scripts/selfcheck.py --offline   # 不联网
-    python scripts/selfcheck.py --deep      # 额外真实 import 四个 agent（慢 30~60s）
+    python scripts/selfcheck.py --deep      # 额外真实 import 三个旧管线模块（慢 30~60s）
 
 退出码：0 全部通过；1 有 FAIL
 """
